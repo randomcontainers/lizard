@@ -1,0 +1,153 @@
+name: lizard
+title: Lizard
+summary: Measures the cyclomatic complexity, length and parameter count of functions in C, C++, Java, Python and over 20 other languages.
+homepage: https://github.com/terryyin/lizard
+# Lizard (MIT; the header of lizard.py names Apache-2.0), Pygments
+# (BSD-2-Clause), pathspec (MPL-2.0), and pip with the packages it vendors.
+license: MIT AND BSD-2-Clause AND MPL-2.0 AND Apache-2.0 AND BSD-3-Clause AND ISC AND PSF-2.0
+upstream:
+  source: pypi
+  project: lizard
+  tag-pattern: '^(\d+\.\d+\.\d+)$'
+  version-template: '{1}'
+  versioning: semver
+  version: 1.26.1
+  cooldown: 24h
+  publisher: terryyin/lizard
+image:
+  entrypoint: [lizard]
+  cmd: [--help]
+  env: {PYTHONUNBUFFERED: "1"}
+test:
+  - |
+    lizard --version > version.txt
+    test "$(cat version.txt)" = "$VERSION" || { echo "expected $VERSION, got: $(cat version.txt)" >&2; exit 1; }
+  - |
+    # expect CODE FILE ARGS...: lizard ARGS exits with CODE and prints exactly the contents of FILE.
+    expect() {
+      code=$1 want=$2
+      shift 2
+      rc=0; lizard "$@" > got.txt || rc=$?
+      if [ "$rc" != "$code" ] || ! cmp -s "$want" got.txt; then
+        echo "lizard $*: expected exit code $code and:" >&2; cat "$want" >&2
+        echo "got $rc:" >&2; cat got.txt >&2; exit 1
+      fi
+    }
+    # classify has CCN 5 (if, if, ||, while); add has two parameters.
+    printf '%s\n' 'int classify(int x)' '{' '    if (x < 0)' '        return -1;' '    if (x == 0 || x > 100)' '        return 0;' \
+      '    while (x > 10)' '        x = x / 2;' '    return x;' '}' '' 'int add(int a, int b)' '{' '    return a + b;' '}' > classify.c
+    printf '%s\n' 'classify.c:1: warning: classify has 10 NLOC, 5 CCN, 45 token, 1 PARAM, 10 length, 0 ND' > ccn4.txt
+    expect 1 ccn4.txt -w -C 4 classify.c
+    : > empty.txt
+    expect 0 empty.txt -w -C 5 classify.c
+    expect 0 ccn4.txt -w -C 4 -i 1 classify.c
+    printf '%s\n' 'classify.c:12: warning: add has 4 NLOC, 1 CCN, 15 token, 2 PARAM, 4 length, 0 ND' > args1.txt
+    expect 1 args1.txt -w -a 1 classify.c
+    lizard classify.c > report.txt
+    for line in '      10      5     45      1      10 classify@1-10@classify.c' \
+      'No thresholds exceeded (cyclomatic_complexity > 15 or length > 1000 or nloc > 1000000 or parameter_count > 100)'; do
+      grep -qxF "$line" report.txt || { echo "expected this line in the report: $line" >&2; cat report.txt >&2; exit 1; }
+    done
+  - |
+    # Report formats for CI. -o picks the format from the file name.
+    printf '%s\n' 'int classify(int x)' '{' '    if (x < 0)' '        return -1;' '    if (x == 0 || x > 100)' '        return 0;' \
+      '    while (x > 10)' '        x = x / 2;' '    return x;' '}' '' 'int add(int a, int b)' '{' '    return a + b;' '}' > classify.c
+    printf '%s\n' '10,5,45,1,10,"classify@1-10@classify.c","classify.c","classify","classify( int x)",1,10' \
+      '4,1,15,2,4,"add@12-15@classify.c","classify.c","add","add( int a , int b)",12,15' > expected.csv
+    printf '%s\n' '<?xml version="1.0" ?>' '<checkstyle version="4.3">' '  <file name="classify.c">' \
+      '    <error line="1" column="0" severity="info" message="classify has 10 NLOC, 5 CCN, 45 token, 1 PARAM, 10 length" source="lizard"/>' \
+      '    <error line="12" column="0" severity="info" message="add has 4 NLOC, 1 CCN, 15 token, 2 PARAM, 4 length" source="lizard"/>' \
+      '  </file>' '</checkstyle>' > expected.checkstyle.xml
+    lizard --csv classify.c > report.csv
+    lizard -o out.csv classify.c > out.log
+    lizard --checkstyle classify.c > report.checkstyle.xml
+    lizard -o out.checkstyle.xml classify.c > out.log
+    for pair in expected.csv:report.csv expected.csv:out.csv \
+      expected.checkstyle.xml:report.checkstyle.xml expected.checkstyle.xml:out.checkstyle.xml; do
+      cmp -s "${pair%%:*}" "${pair#*:}" || { echo "${pair#*:} differs from:" >&2; cat "${pair%%:*}" >&2; echo got: >&2; cat "${pair#*:}" >&2; exit 1; }
+    done
+    lizard --xml classify.c > report.xml
+    lizard -o out.xml classify.c > out.log
+    for xml in report.xml out.xml; do
+      if ! grep -qxF '<cppncss>' "$xml" || ! grep -qF '<item name="classify(...) at classify.c:1">' "$xml"; then
+        echo "unexpected cppncss XML in $xml:" >&2; cat "$xml" >&2; exit 1
+      fi
+    done
+    # The HTML report needs jinja2, which Lizard does not declare as a dependency.
+    rc=0; lizard --html classify.c > report.html 2> html.err || rc=$?
+    if [ "$rc" != 2 ] || ! grep -qF 'HTML Output depends on jinja2' html.err; then
+      echo "expected --html to stop with exit code 2 and a jinja2 message, got $rc:" >&2; cat html.err >&2; exit 1
+    fi
+  - |
+    # A tree with C, Python and Java code. .gitignore keeps vendor/ out, -x keeps build/ out.
+    mkdir -p tree/src tree/vendor tree/build
+    printf '%s\n' 'vendor/' > tree/.gitignore
+    printf '%s\n' 'int scale(int v)' '{' '    for (int i = 0; i < 3; i++)' '        v = v * 2;' '    return v;' '}' > tree/src/scale.c
+    printf '%s\n' 'def check(n):' '    if n > 0 and n < 10:' '        return True' '    return False' > tree/src/check.py
+    printf '%s\n' 'class Calc {' '    int sum(int[] values) {' '        int total = 0;' '        for (int v : values) {' '            if (v > 0) {' \
+      '                total += v;' '            }' '        }' '        return total;' '    }' '}' > tree/src/Calc.java
+    printf '%s\n' 'int vendored(int a, int b)' '{' '    return a && b ? a : b;' '}' > tree/vendor/vendored.c
+    printf '%s\n' 'int generated(int a)' '{' '    return a || 1;' '}' > tree/build/generated.c
+    printf '%s\n' '2,1,"./src/scale.c","scale"' '3,1,"./src/Calc.java","Calc::sum"' '3,1,"./src/check.py","check"' > tree.txt
+    printf '%s\n' '"Calc::sum"' '"check"' '"scale"' '"vendored"' > all.txt
+    printf '%s\n' '"check"' > python.txt
+    # same EXPECTED OUTPUT CUT ARGS...: the sorted CUT fields of lizard --csv ARGS, run in tree, equal EXPECTED.
+    same() {
+      want=$1 out=$2 fields=$3
+      shift 3
+      (cd tree && lizard --csv "$@" .) > "$out.csv" || { echo "lizard --csv $* failed" >&2; exit 1; }
+      cut -d, -f"$fields" "$out.csv" | LC_ALL=C sort > "$out"
+      cmp -s "$want" "$out" || { echo "lizard --csv $*: expected" >&2; cat "$want" >&2; echo got: >&2; cat "$out.csv" >&2; exit 1; }
+    }
+    same tree.txt tree-got.txt 2,4,7,8 -x './build/*'
+    same tree.txt tree-threads.txt 2,4,7,8 -t 2 -x './build/*'
+    same all.txt all-got.txt 8 --no-gitignore -x './build/*'
+    same python.txt python-got.txt 8 -l python
+  - |
+    # -m counts a whole switch as one decision; -E loads an extension by name.
+    printf '%s\n' 'int pick(int k)' '{' '    switch (k) {' '    case 1: return 10;' '    case 2: return 20;' '    case 3: return 30;' '    }' \
+      '    return 0;' '}' > pick.c
+    lizard --csv pick.c | cut -d, -f2,8 > plain.txt
+    lizard --csv -m pick.c | cut -d, -f2,8 > modified.txt
+    lizard --csv -Eexitcount pick.c | awk -F, '{ print $8, $NF }' > exits.txt
+    for pair in '4,"pick"':plain.txt '2,"pick"':modified.txt '"pick" 4':exits.txt; do
+      want=${pair%:*} file=${pair##*:}
+      test "$(cat "$file")" = "$want" || { echo "expected $want in $file, got: $(cat "$file")" >&2; exit 1; }
+    done
+examples:
+  - title: Report the complexity of every function in the current directory and below
+    command: docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/work" ghcr.io/randomcontainers/lizard .
+  - title: Fail when a function has a cyclomatic complexity over 10, printing only the warnings
+    command: docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/work" ghcr.io/randomcontainers/lizard -C 10 -w .
+  - title: Check only C and C++ files, skipping the tests directory
+    command: docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/work" ghcr.io/randomcontainers/lizard -l cpp -x './tests/*' .
+  - title: Write a Checkstyle XML report for a CI server
+    command: docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/work" ghcr.io/randomcontainers/lizard -o lizard.checkstyle.xml .
+combos:
+  - with: [cppcheck]
+    default: true
+    base: cppcheck
+    summary: Lizard with Cppcheck, to check C and C++ code for complexity and for bugs in one image.
+    test:
+      - |
+        # Lizard reports the complexity of grade, Cppcheck the read past the end of limits.
+        printf '%s\n' 'int grade(int score)' '{' '    int limits[3] = {50, 70, 90};' '    int g = 0;' '    for (int i = 0; i < 3; i++)' \
+          '        if (score >= limits[i] && g < 3)' '            g++;' '    return limits[3] + g;' '}' > grade.c
+        printf '%s\n' 'grade.c:1: warning: grade has 9 NLOC, 4 CCN, 64 token, 1 PARAM, 9 length, 0 ND' > grade-expected.txt
+        rc=0; lizard -w -C 3 grade.c > grade-lizard.txt || rc=$?
+        if [ "$rc" != 1 ] || ! cmp -s grade-expected.txt grade-lizard.txt; then
+          echo "lizard: expected exit code 1 and:" >&2; cat grade-expected.txt >&2; echo "got $rc:" >&2; cat grade-lizard.txt >&2; exit 1
+        fi
+        rc=0; cppcheck --enable=warning --template='{file}:{line}:{id}' --error-exitcode=3 grade.c > cppcheck.log 2> grade-cppcheck.txt || rc=$?
+        if [ "$rc" != 3 ] || ! grep -qxF 'grade.c:8:arrayIndexOutOfBounds' grade-cppcheck.txt; then
+          echo "cppcheck: expected exit code 3 and grade.c:8:arrayIndexOutOfBounds, got $rc:" >&2; cat cppcheck.log grade-cppcheck.txt >&2; exit 1
+        fi
+      - |
+        # Both write XML reports that a CI server can read side by side.
+        printf '%s\n' 'int grade(int score)' '{' '    int limits[3] = {50, 70, 90};' '    return limits[3] + score;' '}' > grade.c
+        lizard -o grade.checkstyle.xml grade.c > lizard.log
+        cppcheck --enable=warning --xml grade.c > cppcheck.log 2> grade.cppcheck.xml
+        grep -qF '<file name="grade.c">' grade.checkstyle.xml || { cat lizard.log grade.checkstyle.xml >&2; exit 1; }
+        for want in 'id="arrayIndexOutOfBounds"' 'file="grade.c"'; do
+          grep -qF "$want" grade.cppcheck.xml || { echo "expected $want in:" >&2; cat cppcheck.log grade.cppcheck.xml >&2; exit 1; }
+        done
