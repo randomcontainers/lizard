@@ -11,7 +11,7 @@ upstream:
   tag-pattern: '^(\d+\.\d+\.\d+)$'
   version-template: '{1}'
   versioning: semver
-  version: 1.26.1
+  version: 1.26.2
   cooldown: 24h
   publisher: terryyin/lizard
 image:
