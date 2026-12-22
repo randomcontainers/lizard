@@ -165,7 +165,7 @@ Lizard and its Python dependencies are installed from [`requirements.lock`](requ
 
 ## Updates
 
-The project checks [Lizard on PyPI](https://pypi.org/project/lizard/) every 15 minutes. A release is picked up once it is 24 hours old and PyPI holds a provenance attestation showing it was published from the [terryyin/lizard](https://github.com/terryyin/lizard) repository. The new version and a regenerated `requirements.lock` are then committed together and the images are rebuilt. Only the newest release is built; tags of older versions stay as they were last built. Dependency versions in the lock must have been on PyPI for at least a day. The lock is also regenerated weekly at the same Lizard version, so new Pygments and pathspec releases reach the current tags between Lizard releases.
+The project checks [Lizard on PyPI](https://pypi.org/project/lizard/) several times a day. A release is picked up once it is 24 hours old and PyPI holds a provenance attestation showing it was published from the [terryyin/lizard](https://github.com/terryyin/lizard) repository. The new version and a regenerated `requirements.lock` are then committed together and the images are rebuilt. Only the newest release is built; tags of older versions stay as they were last built. Dependency versions in the lock must have been on PyPI for at least a day. The lock is also regenerated weekly at the same Lizard version, so new Pygments and pathspec releases reach the current tags between Lizard releases.
 
 The images of the current version are also rebuilt when the Ubuntu or Alpine base image changes, the default ones when a new Cppcheck image is published, and all of them at least every 7 days, so distro security fixes reach the current tags.
 
